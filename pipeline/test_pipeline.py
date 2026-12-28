@@ -5,7 +5,7 @@ import pytest
 
 import build_core
 import load_pitches as lp
-from db import apply_migrations, connect, load_env, parse_jdbc_url
+from db import apply_migrations, code_hash, connect, load_env, parse_jdbc_url
 from train_win_prob import add_label
 from win_prob_model import FEATURES, MarkovWinProb, candidates
 
@@ -262,6 +262,37 @@ def test_원본이_그대로면_변환을_건너뛰고_다시_적재하면_변�
     assert not build_core.up_to_date(conn, SEASON + 1)      # 다른 시즌과 섞이지 않는다
 
 
+def test_코드_해시는_import한_모듈까지_보고_주석과_줄바꿈은_무시한다(tmp_path):
+    def h(**files):
+        for name, body in files.items():
+            (tmp_path / f"{name}.py").write_bytes(body.encode())
+        code_hash.cache_clear()
+        return code_hash("step.py", tmp_path)
+    base = h(step="import os\nfrom a import x\ndef f():\n    import b\n", a="x = 1\n", b="import a\ny = 1\n", other="z = 1\n")
+    assert h(step="# 설명\r\nimport os\r\nfrom a import x\r\n\r\ndef f():\r\n    import b\r\n") == base
+    assert h(other="z = 2\n") == base           # import하지 않는 파일
+    changed = h(a="x = 2\n")
+    assert changed != base                       # 직접 import
+    assert h(b="import a\ny = 2\n") != changed   # 함수 안에서 import
+    code_hash.cache_clear()
+
+
+def test_코드가_바뀌면_원본이_그대로여도_다시_처리한다(conn, monkeypatch):
+    now = pd.Timestamp.now().to_pydatetime()
+    for module in (lp, build_core, build_aggregates):
+        module.record(conn, SEASON, "SUCCESS", now, rows=1)
+    aggregates_done = lambda code: build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core", code)
+    assert lp.already_loaded(conn, SEASON) and build_core.up_to_date(conn, SEASON) and aggregates_done(build_aggregates.CODE)
+    assert not build_core.up_to_date(conn, SEASON, code="0" * 64)
+    assert not aggregates_done("0" * 64)
+    monkeypatch.setattr(lp, "CODE", "0" * 64)
+    assert not lp.already_loaded(conn, SEASON)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE ingest_runs SET code_hash = NULL")   # V12 전의 기록
+    conn.commit()
+    assert not build_core.up_to_date(conn, SEASON)
+
+
 # ---- 집계 계층 ----
 import build_aggregates
 
@@ -310,11 +341,11 @@ def test_핵심_테이블이_어긋나면_집계를_롤백하고_실패를_기�
 def test_집계는_변환이_새로_되면_다시_한다(conn):
     now = pd.Timestamp.now().to_pydatetime()
     build_core.record(conn, SEASON, "SUCCESS", now, rows=1)
-    assert not build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core")
+    assert not build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core", build_aggregates.CODE)
     build_aggregates.record(conn, SEASON, "SUCCESS", now, rows=1)
-    assert build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core")
+    assert build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core", build_aggregates.CODE)
     build_core.record(conn, SEASON, "SUCCESS", now, rows=1)
-    assert not build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core")
+    assert not build_core.up_to_date(conn, SEASON, "build_aggregates", "build_core", build_aggregates.CODE)
 
 
 def test_타석_결과_없이_투구만_한_투수도_투구_수가_남는다(conn, sample):
@@ -538,6 +569,17 @@ def test_실행기는_앞_단계가_새로_처리한_게_없으면_학습_단계
     third, _ = orc.run(conn, model(), log_root=tmp_path)
     forced, _ = orc.run(conn, model(), log_root=tmp_path, force=True)
     assert [steps_of(conn, r)[0][1] for r in (first, second, third, forced)] == ["SUCCESS", "SKIPPED", "SUCCESS", "SUCCESS"]
+
+
+def test_실행기는_단계_코드가_바뀌면_건너뛰지_않는다(conn, tmp_path, monkeypatch):
+    code = {"now": "a" * 64}
+    monkeypatch.setattr(orc, "code_hash", lambda script: code["now"])
+    ok = lambda step, log: (0, 1, "")
+    status = lambda: steps_of(conn, orc.run(conn, [orc.Step("model", ["model.py"], incremental=True)],
+                                            log_root=tmp_path, executor=ok)[0])[0][1]
+    assert [status(), status()] == ["SUCCESS", "SKIPPED"]
+    code["now"] = "b" * 64
+    assert [status(), status()] == ["SUCCESS", "SKIPPED"]
 
 
 def test_실행기는_겹쳐_실행하지_않고_죽은_실행을_실패로_정리한다(conn, tmp_path):

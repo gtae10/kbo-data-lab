@@ -83,7 +83,7 @@ class MigrationReproducibilityTest {
     void 빈_DB에서_모든_마이그레이션이_적용되고_엔티티와_맞는다() {
         // 컨텍스트가 떴다는 것 자체가 Hibernate validate 통과를 뜻한다.
         assertThat(flyway.info().applied()).extracting(m -> m.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
         assertThat(flyway.info().pending()).isEmpty();
 
         List<String> tables = jdbc.queryForList(

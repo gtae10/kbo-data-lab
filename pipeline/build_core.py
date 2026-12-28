@@ -5,9 +5,9 @@ games는 행을 지우지 않고 갱신하므로 다시 실행해도 경기 id�
 
     python build_core.py          # 전체 시즌 (시즌별로 동시에 처리)
     python build_core.py 2026     # 특정 시즌
-    python build_core.py --force  # 원본이 그대로여도 다시 변환 (변환 코드를 고쳤을 때)
+    python build_core.py --force  # 원본과 코드가 그대로여도 다시 변환
 
-마지막 성공 변환이 그 시즌의 마지막 성공 적재보다 뒤면 원본이 그대로라는 뜻이라 건너뛴다.
+마지막 성공 변환이 그 시즌의 마지막 성공 적재보다 뒤이고 지금 코드로 한 것이면 건너뛴다.
 """
 import argparse
 import sys
@@ -17,10 +17,11 @@ from datetime import datetime
 
 import pymysql
 
-from db import connect, require_tables
+from db import code_hash, connect, require_tables
 from load_pitches import REVISION, SHA256
 
 JOB = "build_core"
+CODE = code_hash(__file__)
 LEAGUE = "KBO"
 
 
@@ -282,19 +283,23 @@ def validate(cur, season):
 
 def record(conn, season, status, started, rows=None, error=None):
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, status, row_count, error, "
-                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (JOB, season, REVISION, SHA256.get(season), status, rows, error, started, datetime.now()))
+        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, code_hash, status, row_count, error, "
+                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (JOB, season, REVISION, SHA256.get(season), CODE, status, rows, error, started, datetime.now()))
     conn.commit()
 
 
-def up_to_date(conn, season, job=JOB, upstream="load_raw"):
-    """job의 마지막 성공이 앞 단계(upstream)의 마지막 성공보다 나중이면 True (ingest_runs의 id는 시간 순서)."""
+def up_to_date(conn, season, job=JOB, upstream="load_raw", code=CODE):
+    """job의 마지막 성공이 앞 단계(upstream)의 마지막 성공보다 나중이고 지금 코드(code)로 한 것이면 True.
+
+    ingest_runs의 id는 시간 순서다.
+    """
     with conn.cursor() as cur:
-        cur.execute("SELECT job, MAX(id) FROM ingest_runs WHERE season = %s AND status = 'SUCCESS' "
-                    "AND job IN (%s, %s) GROUP BY job", (season, upstream, job))
-        last = dict(cur.fetchall())
-    return job in last and last[job] > last.get(upstream, 0)
+        cur.execute("SELECT job, id, code_hash FROM ingest_runs WHERE id IN (SELECT MAX(id) FROM ingest_runs "
+                    "WHERE season = %s AND status = 'SUCCESS' AND job IN (%s, %s) GROUP BY job)",
+                    (season, upstream, job))
+        last = {j: (i, c) for j, i, c in cur.fetchall()}
+    return job in last and last[job][0] > last.get(upstream, (0,))[0] and last[job][1] == code
 
 
 PROFILE = False
@@ -339,7 +344,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("seasons", nargs="*", type=int, default=[])
     parser.add_argument("--profile", action="store_true", help="단계별 소요 시간 출력")
-    parser.add_argument("--force", action="store_true", help="원본이 그대로여도 다시 변환")
+    parser.add_argument("--force", action="store_true", help="원본과 코드가 그대로여도 다시 변환")
     args = parser.parse_args()
     PROFILE = args.profile
     conn = connect()
@@ -348,7 +353,7 @@ if __name__ == "__main__":
     if not args.force:
         skipped = [s for s in seasons if up_to_date(conn, s)]
         for s in skipped:
-            print(f"{s}: 원본이 그대로라 건너뜀")
+            print(f"{s}: 원본과 코드가 그대로라 건너뜀")
         seasons = [s for s in seasons if s not in skipped]
     if not seasons:
         sys.exit(0)

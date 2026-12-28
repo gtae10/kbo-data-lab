@@ -17,7 +17,7 @@ from datetime import datetime
 import pandas as pd
 
 from dataset import load_lock
-from db import HERE, connect, require_tables
+from db import HERE, code_hash, connect, require_tables
 
 # 데이터셋은 수시로 다시 만들어지므로 버전과 파일 해시를 dataset.lock.json에 고정한다.
 # 새 버전으로 바꾸는 건 update_dataset.py --apply (lock 파일 변경이 커밋으로 남는다).
@@ -27,6 +27,7 @@ SHA256 = _LOCK["seasons"]
 URL = "https://huggingface.co/datasets/{repo}/resolve/{rev}/v0/kbo_pbp_{season}.parquet"
 GAMES_PER_SEASON = 720
 JOB = "load_raw"
+CODE = code_hash(__file__)
 BATCH = 2000
 
 
@@ -135,18 +136,18 @@ def replace_season(conn, season, df, expected_games=None, latest=None):
 
 def record(conn, season, status, started, rows=None, error=None):
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, status, row_count, error, "
-                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (JOB, season, REVISION, SHA256[season], status, rows, error, started, datetime.now()))
+        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, code_hash, status, row_count, error, "
+                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (JOB, season, REVISION, SHA256[season], CODE, status, rows, error, started, datetime.now()))
     conn.commit()
 
 
 def already_loaded(conn, season):
+    """마지막 성공 적재가 지금 lock의 파일과 지금 코드로 한 것이면 True."""
     with conn.cursor() as cur:
-        cur.execute("SELECT file_sha256 FROM ingest_runs WHERE job = %s AND season = %s AND status = 'SUCCESS' "
+        cur.execute("SELECT file_sha256, code_hash FROM ingest_runs WHERE job = %s AND season = %s AND status = 'SUCCESS' "
                     "ORDER BY id DESC LIMIT 1", (JOB, season))
-        row = cur.fetchone()
-        return row is not None and row[0] == SHA256[season]
+        return cur.fetchone() == (SHA256[season], CODE)
 
 
 def run(conn, season, force=False):

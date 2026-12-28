@@ -7,7 +7,7 @@
 - 단계마다 기존 스크립트를 자식 프로세스로 실행한다. 단계가 끝나면 메모리가 돌아오고, 스크립트를 따로 실행할 때와 결과가 같다.
 - 한 단계가 실패하면 뒤 단계는 실행하지 않는다(NOT_RUN). 네트워크를 쓰는 단계는 재시도한다.
 - 적재·변환·집계는 스크립트가 스스로 바뀐 시즌만 처리한다. 학습·예측·검증은 마지막 성공 이후
-  앞 단계가 새로 처리한 게 없으면 건너뛴다(SKIPPED).
+  앞 단계가 새로 처리한 게 없고 그 단계의 코드도 그대로면 건너뛴다(SKIPPED).
 - 이력은 pipeline_runs·pipeline_step_runs(V9)에, 단계별 전체 출력은 pipeline/logs/에 남는다.
 - 같은 DB에 두 실행이 겹치지 않게 MySQL GET_LOCK을 잡는다.
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pymysql
 
-from db import connect, require_tables
+from db import code_hash, connect, require_tables
 
 HERE = Path(__file__).resolve().parent
 LOG_ROOT = HERE / "logs"
@@ -44,6 +44,11 @@ class Step:
     incremental: bool = False        # True면 앞 단계가 새로 처리한 게 없을 때 건너뜀
     after: tuple = ()                # incremental 판단에 쓰는 앞 단계 이름
     artifact: str | None = None      # 이 파일이 없으면 건너뛰지 않는다
+
+    @property
+    def code(self):
+        """단계 코드의 해시. 스크립트가 아니면(테스트의 python -c) None."""
+        return code_hash(self.args[0]) if self.args[0].endswith(".py") else None
 
 
 def default_steps(force=False, check=True, apply_dataset=False):
@@ -86,13 +91,14 @@ def last_ingest_id(conn, job):
 
 
 def up_to_date(conn, step):
-    """마지막 성공이 앞 단계들의 마지막 성공보다 나중이면 True (build_core.up_to_date와 같은 규칙)."""
+    """마지막 성공이 앞 단계들의 마지막 성공보다 나중이고 지금 코드로 한 것이면 True (build_core.up_to_date와 같은 규칙)."""
     if step.artifact and not (HERE / step.artifact).exists():
         return False
-    mine = query(conn, "SELECT MAX(finished_at) FROM pipeline_step_runs WHERE step = %s AND status = 'SUCCESS'",
-                 (step.name,))[0][0]
-    if mine is None:
+    last = query(conn, "SELECT finished_at, code_hash FROM pipeline_step_runs WHERE step = %s AND status = 'SUCCESS' "
+                       "ORDER BY finished_at DESC LIMIT 1", (step.name,))
+    if not last or last[0][1] != step.code:
         return False
+    mine = last[0][0]
     marks = [r[0] for r in query(
         conn, "SELECT MAX(finished_at) FROM ingest_runs WHERE status = 'SUCCESS' AND job IN %s", (BUILD_JOBS,))]
     for name in step.after:
@@ -177,12 +183,12 @@ def _run(conn, steps, runner, trigger, options, force, executor, log_root):
         print(f"실행 {run_id} 시작 ({runner}, 로그 {log_dir})")
         failed = None
         for seq, step in enumerate(steps, 1):
-            row = dict(run_id=run_id, step=step.name, seq=seq, attempts=0, exit_code=None, note=None,
+            row = dict(run_id=run_id, step=step.name, seq=seq, attempts=0, exit_code=None, note=None, code_hash=step.code,
                        log_tail=None, started_at=None, finished_at=None)
             if failed:
                 row.update(status="NOT_RUN", note=f"앞 단계({failed}) 실패")
             elif step.incremental and not force and up_to_date(conn, step):
-                row.update(status="SKIPPED", note="마지막 성공 이후 앞 단계가 새로 처리한 것이 없음")
+                row.update(status="SKIPPED", note="마지막 성공 이후 앞 단계가 새로 처리한 것이 없고 코드도 그대로임")
                 print(f"{step.name}: 건너뜀 (바뀐 것 없음)")
             else:
                 before = last_ingest_id(conn, step.job) if step.job else None
@@ -202,8 +208,8 @@ def _run(conn, steps, runner, trigger, options, force, executor, log_root):
                 print(f"{step.name}: {row['status']} ({time.perf_counter() - t:.0f}초"
                       f"{', ' + row['note'] if row['note'] else ''})")
             execute(conn, "INSERT INTO pipeline_step_runs (run_id, step, seq, status, attempts, exit_code, note, "
-                          "log_tail, started_at, finished_at) VALUES (%(run_id)s, %(step)s, %(seq)s, %(status)s, "
-                          "%(attempts)s, %(exit_code)s, %(note)s, %(log_tail)s, %(started_at)s, %(finished_at)s)", row)
+                          "code_hash, log_tail, started_at, finished_at) VALUES (%(run_id)s, %(step)s, %(seq)s, %(status)s, "
+                          "%(attempts)s, %(exit_code)s, %(note)s, %(code_hash)s, %(log_tail)s, %(started_at)s, %(finished_at)s)", row)
         execute(conn, "UPDATE pipeline_runs SET status = %s, error = %s, finished_at = NOW(3) WHERE id = %s",
                 ("FAILED" if failed else "SUCCESS", f"{failed} 실패" if failed else None, run_id))
         print(f"실행 {run_id} {'실패: ' + failed if failed else '완료'}")

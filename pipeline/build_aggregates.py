@@ -1,7 +1,7 @@
 """핵심 테이블에서 집계 테이블(season_batting, season_pitching, run_expectancy, season_pitch_types)을 만든다.
 
 시즌 하나를 한 트랜잭션에서 지우고 다시 만든 뒤, 원본(raw_pitches)에서 따로 계산한 값과 대조해
-통과해야 커밋한다. 변환(build_core)이 그대로면 건너뛴다.
+통과해야 커밋한다. 변환(build_core)과 집계 코드가 그대로면 건너뛴다.
 
     python build_aggregates.py          # 전체 시즌
     python build_aggregates.py 2026     # 특정 시즌
@@ -12,10 +12,11 @@ import sys
 from datetime import datetime
 
 from build_core import LEAGUE, span, up_to_date
-from db import connect, require_tables
+from db import code_hash, connect, require_tables
 from load_pitches import REVISION, SHA256
 
 JOB = "build_aggregates"
+CODE = code_hash(__file__)
 UPSTREAM = "build_core"
 TABLES = ["season_batting", "season_pitching", "run_expectancy", "season_pitch_types"]
 
@@ -165,9 +166,9 @@ def build_season(conn, season):
 
 def record(conn, season, status, started, rows=None, error=None):
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, status, row_count, error, "
-                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (JOB, season, REVISION, SHA256.get(season), status, rows, error, started, datetime.now()))
+        cur.execute("INSERT INTO ingest_runs (job, season, revision, file_sha256, code_hash, status, row_count, error, "
+                    "started_at, finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (JOB, season, REVISION, SHA256.get(season), CODE, status, rows, error, started, datetime.now()))
     conn.commit()
 
 
@@ -196,8 +197,8 @@ if __name__ == "__main__":
     require_tables(conn, "plate_appearances", "pitches", *TABLES)
     results = []
     for season in args.seasons or sorted(SHA256):
-        if not args.force and up_to_date(conn, season, JOB, UPSTREAM):
-            print(f"{season}: 변환이 그대로라 건너뜀")
+        if not args.force and up_to_date(conn, season, JOB, UPSTREAM, CODE):
+            print(f"{season}: 변환과 코드가 그대로라 건너뜀")
             continue
         results.append(run(season, conn))
     sys.exit(0 if all(results) else 1)
