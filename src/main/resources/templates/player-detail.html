@@ -67,6 +67,21 @@
     </a>
   </div>
 
+  <section class="tm-card" aria-labelledby="pp-next" th:with="next=${p.projectionsFor(showPitcher)}" th:if="${!#lists.isEmpty(p.projectionsFor(showPitcher))}">
+    <div class="tm-card-head">
+      <h2 id="pp-next" class="tm-h2" th:text="|${next[0].season()} 시즌 예상|">2027 시즌 예상</h2>
+      <p class="tm-sub">최근 3시즌 기록을 최신일수록 크게 반영하고 리그 평균 쪽으로 당긴 값입니다. 다음 시즌에도 100타석 이상 나온다면의 예상이고,
+        나이·부상·이적은 반영하지 않습니다. 보통 오차는 2026 시즌으로 확인한 평균 오차입니다.</p>
+    </div>
+    <dl class="tm-stats pp-stats">
+      <div th:each="x : ${next}">
+        <dt th:text="${x.label()}">wOBA</dt>
+        <dd th:text="${x.value()}">.350</dd>
+        <dd class="pp-next-note" th:text="|직전 ${x.last()} · 리그 ${x.league()} · 보통 오차 ${x.error()}|">직전 .370 · 리그 .330 · 보통 오차 ±.029</dd>
+      </div>
+    </dl>
+  </section>
+
   <!-- ===== 타자 ===== -->
   <th:block th:if="${!showPitcher}" th:with="b=${p.batter()}">
     <dl class="tm-stats pp-stats">

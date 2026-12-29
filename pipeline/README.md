@@ -16,6 +16,7 @@ py -3.13 -m venv .venv
 .venv/Scripts/python bench_queries.py v4 # 조회 쿼리 성능 측정 (docs/query-tuning.md)
 .venv/Scripts/python train_win_prob.py   # 학습 + 평가
 .venv/Scripts/python predictions.py      # 경기 전 예측(Elo, Elo + 선발) + 타석별 승리 확률 저장 + 저장값 검증 (docs/predictions.md)
+.venv/Scripts/python next_season.py      # 다음 시즌 선수 성적 예측 (약 5초, docs/predictions.md 10번)
 .venv/Scripts/python validate_models.py  # 추가 검증 6가지 (상황별 보정, 성질, Elo vs 성적, 팀별 승수 등)
 .venv/Scripts/python -m pytest           # 테스트 (DB가 떠 있어야 함, 임시 DB를 만들고 지움)
 ```

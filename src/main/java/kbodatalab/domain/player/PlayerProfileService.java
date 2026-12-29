@@ -101,7 +101,7 @@ public class PlayerProfileService {
         Map<Long, String> teamNames = new LinkedHashMap<>();
         jdbc.query("SELECT id, name FROM teams", rs -> { teamNames.put(rs.getLong(1), rs.getString(2)); });
         return Optional.of(new Profile(personId, name, teamId, teamName, seasons, target, pitcherFirst,
-                batterDetail, pitcherDetail, wpa, teamNames));
+                batterDetail, pitcherDetail, wpa, teamNames, projections(personId)));
     }
 
     // ---------- 타자 ----------
@@ -255,6 +255,15 @@ public class PlayerProfileService {
                         rs.getInt(6)), id);
         ControlSeason now = seasons.stream().filter(c -> c.season() == season).findFirst().orElse(null);
         return new Control(now, seasons);
+    }
+
+    /** 다음 시즌 예측 (season_projections, V13). 확인 시즌에서 리그 평균보다 확실히 나았던 항목만 들어 있다. */
+    private List<Projection> projections(long id) {
+        return jdbc.query("""
+                SELECT target_season, role, stat, value, previous_value, league, typical_error FROM season_projections
+                WHERE person_id = ? ORDER BY FIELD(stat, 'woba', 'so', 'bb', 'hr')""",
+                (rs, i) -> Projection.of(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getDouble(4), rs.getDouble(5),
+                        rs.getDouble(6), rs.getDouble(7)), id);
     }
 
     // ---------- 코스 격자 ----------
@@ -443,6 +452,22 @@ public class PlayerProfileService {
                                 List<Slash> splits, ZoneGrid zones, List<GameLine> games, Control control) {
     }
 
+    public record Projection(int season, boolean pitcher, String label, String value, String last, String league,
+                             String error) {
+        static Projection of(int season, String role, String stat, double value, double last, double league, double error) {
+            boolean woba = "woba".equals(stat);
+            java.util.function.DoubleFunction<String> f = v -> woba ? rate3(v) : String.format(Locale.ROOT, "%.1f%%", v * 100);
+            String label = switch (stat) {
+                case "so" -> "삼진율";
+                case "bb" -> "볼넷률";
+                case "hr" -> "홈런율";
+                default -> "wOBA";
+            };
+            return new Projection(season, "PITCHER".equals(role), label, f.apply(value), f.apply(last), f.apply(league),
+                    "±" + (woba ? rate3(error) : String.format(Locale.ROOT, "%.1f%%p", error * 100)));
+        }
+    }
+
     public record Control(ControlSeason current, List<ControlSeason> seasons) {
     }
 
@@ -461,6 +486,9 @@ public class PlayerProfileService {
 
     public record Profile(long id, String name, Long teamId, String teamName, List<Integer> seasons, int season,
                           boolean pitcherFirst, BatterDetail batter, PitcherDetail pitcher, List<Wpa> wpa,
-                          Map<Long, String> teamNames) {
+                          Map<Long, String> teamNames, List<Projection> projections) {
+        public List<Projection> projectionsFor(boolean pitcher) {
+            return projections.stream().filter(x -> x.pitcher() == pitcher).toList();
+        }
     }
 }

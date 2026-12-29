@@ -1,0 +1,206 @@
+{
+ "recipes": {
+  "batter_so": {
+   "weights": [
+    1,
+    0.4,
+    0
+   ],
+   "k": 100
+  },
+  "batter_bb": {
+   "weights": [
+    1,
+    1,
+    1
+   ],
+   "k": 200
+  },
+  "batter_hr": {
+   "weights": [
+    1,
+    0.8,
+    0.6
+   ],
+   "k": 50
+  },
+  "batter_woba": {
+   "weights": [
+    1,
+    0.4,
+    0
+   ],
+   "k": 200
+  },
+  "pitcher_so": {
+   "weights": [
+    1,
+    0.6,
+    0.3
+   ],
+   "k": 100
+  },
+  "pitcher_bb": {
+   "weights": [
+    1,
+    0.4,
+    0
+   ],
+   "k": 200
+  },
+  "pitcher_hr": {
+   "weights": [
+    1,
+    1,
+    1
+   ],
+   "k": 400
+  },
+  "pitcher_runs": {
+   "weights": [
+    1,
+    0.6,
+    0.3
+   ],
+   "k": 800
+  }
+ },
+ "confirm_2026": {
+  "batter_so": {
+   "players": 109,
+   "mae": {
+    "model": 0.02793,
+    "last": 0.03024,
+    "league": 0.05138
+   },
+   "gain_vs_last_95ci": [
+    -7e-05,
+    0.00481
+   ],
+   "gain_vs_league_95ci": [
+    0.01685,
+    0.02995
+   ],
+   "stored": true
+  },
+  "batter_bb": {
+   "players": 109,
+   "mae": {
+    "model": 0.01745,
+    "last": 0.0219,
+    "league": 0.02346
+   },
+   "gain_vs_last_95ci": [
+    0.00163,
+    0.00706
+   ],
+   "gain_vs_league_95ci": [
+    0.00298,
+    0.0092
+   ],
+   "stored": true
+  },
+  "batter_hr": {
+   "players": 109,
+   "mae": {
+    "model": 0.00788,
+    "last": 0.00845,
+    "league": 0.01438
+   },
+   "gain_vs_last_95ci": [
+    -0.00035,
+    0.00149
+   ],
+   "gain_vs_league_95ci": [
+    0.00436,
+    0.00856
+   ],
+   "stored": true
+  },
+  "batter_woba": {
+   "players": 109,
+   "mae": {
+    "model": 0.02872,
+    "last": 0.03503,
+    "league": 0.03692
+   },
+   "gain_vs_last_95ci": [
+    0.00308,
+    0.00996
+   ],
+   "gain_vs_league_95ci": [
+    0.00271,
+    0.01381
+   ],
+   "stored": true
+  },
+  "pitcher_so": {
+   "players": 103,
+   "mae": {
+    "model": 0.02829,
+    "last": 0.02985,
+    "league": 0.03268
+   },
+   "gain_vs_last_95ci": [
+    -0.00153,
+    0.00488
+   ],
+   "gain_vs_league_95ci": [
+    -0.00148,
+    0.01068
+   ],
+   "stored": false
+  },
+  "pitcher_bb": {
+   "players": 103,
+   "mae": {
+    "model": 0.02034,
+    "last": 0.02319,
+    "league": 0.02829
+   },
+   "gain_vs_last_95ci": [
+    0.00049,
+    0.00534
+   ],
+   "gain_vs_league_95ci": [
+    0.00372,
+    0.01217
+   ],
+   "stored": true
+  },
+  "pitcher_hr": {
+   "players": 103,
+   "mae": {
+    "model": 0.0073,
+    "last": 0.0102,
+    "league": 0.00747
+   },
+   "gain_vs_last_95ci": [
+    0.0014,
+    0.00491
+   ],
+   "gain_vs_league_95ci": [
+    -0.00067,
+    0.00098
+   ],
+   "stored": false
+  },
+  "pitcher_runs": {
+   "players": 103,
+   "mae": {
+    "model": 0.02366,
+    "last": 0.03412,
+    "league": 0.0255
+   },
+   "gain_vs_last_95ci": [
+    0.0057,
+    0.01616
+   ],
+   "gain_vs_league_95ci": [
+    -0.00014,
+    0.00385
+   ],
+   "stored": false
+  }
+ }
+}

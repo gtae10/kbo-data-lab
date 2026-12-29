@@ -18,7 +18,7 @@ KBO(한국프로야구) 투구 단위 공개 데이터를 **적재 → 정규화
 | 변환 검증 | 원본과 7가지 항목 대조 (경기·타석·투구 수, 주자, 구단, 득점 합계, 선수별 타격 기록) |
 | 튜닝 | 투수 구종 분포 조회 150.7 → 16.1 ms, 전체 변환 3분 11초 → 1분 49초 ([상세](docs/query-tuning.md)) |
 | 모델 | 승리 확률(로지스틱): 2026 테스트 log loss 0.465, AUC 0.855. 점수 차만 쓴 기준보다 나음 |
-| 스키마 관리 | Flyway V1~V12. 빈 DB에 전부 적용해 엔티티와 맞는지 테스트 |
+| 스키마 관리 | Flyway V1~V13. 빈 DB에 전부 적용해 엔티티와 맞는지 테스트 |
 | 예측 | 경기 전 Elo + 선발 투수: 적중률 2025 57.7%, 2026 59.3%. Elo만 쓸 때(54.3%, 56.3%)보다 두 시즌 모두 확실히 개선. 불펜·타선·일정·날씨 등 8가지는 시험했지만 효과가 없어 뺌 ([채점](docs/predictions.md)). 저장값에서 지표를 다시 계산해 검증. 경기 상세에 선발 투수와 승리 확률 곡선 |
 | 집계 계층 | 시즌별 타자·투수 기록, 득점 기대값 표(RE24), 구종 평균. 원본에서 따로 계산한 값과 선수·칸 단위로 대조 |
 | 증분 처리 | 데이터셋 버전을 lock 파일로 고정하고, 바뀐 시즌만 다시 적재·변환. 파이프라인 코드를 고쳐도 해시로 감지해 다시 처리. 바뀐 게 없으면 약 6초 |
@@ -144,7 +144,7 @@ python scripts/db_backup.py restore backups/<파일>.sql.gz [--database 이름] 
 pipeline/              데이터 파이프라인 (Python): 적재, 변환, 모델, 벤치마크, 테스트
 scripts/db_backup.py   DB 백업·복원
 scripts/register_schedule.ps1   파이프라인 예약 실행 등록 (Windows 작업 스케줄러)
-src/main/resources/db/migration/   Flyway 마이그레이션 V1~V12
+src/main/resources/db/migration/   Flyway 마이그레이션 V1~V13
 src/main/java/kbodatalab/
   domain/match/        경기 (games + 실시간 상태 game_live_states)
   domain/team/         구단, 순위표
@@ -172,7 +172,7 @@ src/main/java/kbodatalab/
 
 ```bash
 ./gradlew test                         # Java: 빈 DB 마이그레이션 재현, 화면, 경기 동기화 등
-cd pipeline && .venv/Scripts/python -m pytest   # Python 47개: 적재 멱등성, 잘못된 데이터 거부, 변환·집계 검증, 모델 성질, 예측 저장, WPA, 실행기
+cd pipeline && .venv/Scripts/python -m pytest   # Python 49개: 적재 멱등성, 잘못된 데이터 거부, 변환·집계 검증, 모델 성질, 예측 저장, WPA, 실행기
 ```
 DB 테스트는 임시 DB를 만들었다가 지우므로 개발 DB를 건드리지 않습니다.
 GitHub Actions(`.github/workflows/ci.yml`)가 push마다 빈 MySQL에서 두 테스트를 모두 돌립니다. 비밀번호는 실행마다 새로 만들어 씁니다.

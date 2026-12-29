@@ -54,6 +54,15 @@ class PlayerProfileServiceTest {
     }
 
     @Test
+    void 다음_시즌_예측은_항목에_맞는_단위로_보여준다() {
+        var woba = PlayerProfileService.Projection.of(2027, "BATTER", "woba", 0.3512, 0.38, 0.33, 0.0287);
+        assertThat(List.of(woba.label(), woba.value(), woba.error())).containsExactly("wOBA", ".351", "±.029");
+        var bb = PlayerProfileService.Projection.of(2027, "PITCHER", "bb", 0.0812, 0.09, 0.085, 0.0203);
+        assertThat(List.of(bb.label(), bb.value(), bb.error())).containsExactly("볼넷률", "8.1%", "±2.0%p");
+        assertThat(bb.pitcher()).isTrue();
+    }
+
+    @Test
     void 제구_지표는_실제_빼기_기대를_퍼센트포인트로_보여준다() {
         var c = PlayerProfileService.ControlSeason.of(2026, 2000, 0.470, 0.449, 12, 150);
         assertThat(c).extracting("actual", "expected", "diff", "tone").containsExactly("47.0%", "44.9%", "+2.1%p", "above");

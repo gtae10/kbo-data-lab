@@ -884,6 +884,7 @@ main{
 }
 .tm-table td.tm-left, .st-table td.st-team{ font-family: 'Inter', sans-serif; font-weight: 600; }
 .tm-table th, .st-table th{ color: var(--text-dim); }
+.tm-stats dd.pp-next-note{ margin-top: 4px; font: 400 12.5px/1.5 Inter, sans-serif; color: var(--text-dim); word-break: keep-all; }
 .pp-control-main{ display:flex; flex-wrap:wrap; align-items:baseline; gap: 4px 14px; }
 .pp-control-diff{ font-family:'Roboto Mono',monospace; font-size: 26px; }
 .pp-control-text{ font-size: 13.5px; color: var(--text-dim); }
