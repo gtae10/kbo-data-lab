@@ -68,6 +68,7 @@ def default_steps(force=False, check=True, apply_dataset=False):
         # 투구 단위 존 안 확률 모델과 투수 제구 지표 (train_pitch_zone.py). 학습·검증이 함께라 수 분 걸린다
         Step("pitch_zone", ["train_pitch_zone.py"], incremental=True, timeout=1800,
              artifact="artifacts/pitch_zone_metrics.json"),
+        Step("next_season", ["next_season.py"], incremental=True, artifact="artifacts/next_season_metrics.json"),
     ]
     return steps if check else steps[1:]
 

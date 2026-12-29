@@ -707,3 +707,26 @@ def test_경기_단위_paired_bootstrap은_더_나은_예측을_가린다():
     diff, p = tpz.paired_bootstrap(y, good, flat, np.repeat(np.arange(200), 20), n=200)
     assert diff > 0 and p == 1.0
     assert tpz.scores(y, flat)["bss"] == pytest.approx(0.0, abs=50)   # 평균 근처 상수 = 0 근처
+
+
+# ---- 다음 시즌 예측 (next_season.py) ----
+import next_season as ns
+
+
+def test_다음_시즌_예측은_이전_시즌만_쓰고_표본이_적으면_리그_평균에_가깝다():
+    df = pd.DataFrame([(2024, 1, 500, 100), (2025, 1, 500, 150), (2025, 2, 10, 3), (2025, 3, 490, 47), (2026, 1, 500, 0)],
+                      columns=["season", "id", "n", "so"])
+    x, n, league = ns.totals(df, "so")
+    assert league[2025] == 0.2
+    p = ns.project(x, n, league, 2026, (1, 0, 0), 100)
+    assert p[1] == pytest.approx(0.2 + 50 / 600)                  # (150 - 0.2*500) / (500 + 100)
+    assert p[2] == pytest.approx(0.2 + 1 / 110)                   # 10타석: 30%였지만 20.9%로
+    df.loc[df.season == 2026, "so"] = 499                          # 맞힐 시즌의 값을 바꿔도 예측은 그대로
+    assert ns.project(*ns.totals(df, "so"), 2026, (1, 0, 0), 100).equals(p)
+
+
+def test_다음_시즌_예측은_끝난_시즌까지만_쓴다(conn, sample):
+    lp.replace_season(conn, SEASON, sample, expected_games=3)
+    build_core.refresh_people(conn)
+    assert build_core.run(SEASON, conn)
+    assert ns.last_complete_season(conn) is None                   # 3경기뿐인 시즌
