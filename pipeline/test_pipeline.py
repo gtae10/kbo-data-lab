@@ -699,6 +699,26 @@ def test_리그_기준값은_시즌_첫날_지난_시즌_전체_비율이다():
     assert s[pd.Timestamp("2024-04-01")] == 1.0    # 첫 시즌 첫날은 그날 값 (이전 시즌 없음)
 
 
+def test_헛스윙_피처는_스윙만_세고_그_경기_투구_수는_모든_공으로_센다(monkeypatch):
+    from train_pitch_whiff import WHIFF
+    # 투수 1, 타자 9: 4/1에 헛스윙·볼·파울, 4/2에 볼·타격
+    n = 5
+    raw = pd.DataFrame({"game_id": [1, 1, 1, 2, 2], "season": 2025, "pitcher_id": 1, "batter_id": 9, "stand": "R",
+                        "game_date": pd.to_datetime(["2025-04-01"] * 3 + ["2025-04-02"] * 2),
+                        "result_code": ["S", "B", "F", "B", "H"], "pitch_no": [1, 2, 3, 1, 2],
+                        **{c: [0] * n for c in ("is_bottom", "home_score_before", "away_score_before", "on1", "on2", "on3",
+                                                "balls", "strikes", "outs_before", "inning", "in_zone")}})
+    raw["swing"], raw["whiff"] = raw.result_code.isin(pfeat.SWINGS), (raw.result_code == "S").astype(int)
+    monkeypatch.setattr(pfeat, "load", lambda conn: raw)
+    d = WHIFF.frames(None)[100]
+    assert d.result_code.tolist() == ["S", "F", "H"]              # 볼은 빠진다
+    assert d.game_pitch_no.tolist() == [1, 3, 2]                  # 볼도 던진 공이다
+    last = d.iloc[2]                                              # 4/2: 그 전날 2스윙 1헛스윙, 리그도 같은 값
+    assert last.p_log_n == pytest.approx(np.log1p(2)) and last.league_whiff_std == 0.5
+    assert last.p_whiff_career == last.b_whiff_career == pytest.approx(0.5)
+    assert set(WHIFF.full) <= set(d.columns) and "whiff" not in WHIFF.full and "result_code" not in WHIFF.full
+
+
 def test_경기_단위_paired_bootstrap은_더_나은_예측을_가린다():
     rng = np.random.default_rng(0)
     y = rng.integers(0, 2, 4000)

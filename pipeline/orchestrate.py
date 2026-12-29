@@ -68,6 +68,9 @@ def default_steps(force=False, check=True, apply_dataset=False):
         # 투구 단위 존 안 확률 모델과 투수 제구 지표 (train_pitch_zone.py). 학습·검증이 함께라 수 분 걸린다
         Step("pitch_zone", ["train_pitch_zone.py"], incremental=True, timeout=1800,
              artifact="artifacts/pitch_zone_metrics.json"),
+        # 같은 과정으로 스윙한 공의 헛스윙 확률과 투수의 헛스윙 유도 지표 (train_pitch_whiff.py)
+        Step("pitch_whiff", ["train_pitch_whiff.py"], incremental=True, timeout=1800,
+             artifact="artifacts/pitch_whiff_metrics.json"),
     ]
     return steps if check else steps[1:]
 

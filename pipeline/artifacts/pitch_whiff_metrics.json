@@ -1,0 +1,241 @@
+{
+ "select": [
+  {
+   "candidate": "full/gbm/k30",
+   "brier": 0.166279,
+   "bss": 3049.2,
+   "log_loss": 0.5115,
+   "auc": 0.6192,
+   "mean_pred": 0.221,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "full/logistic/k100/platt",
+   "brier": 0.16632,
+   "bss": 3025.7,
+   "log_loss": 0.51146,
+   "auc": 0.6198,
+   "mean_pred": 0.2126,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "full/logistic/k100",
+   "brier": 0.166361,
+   "bss": 3001.6,
+   "log_loss": 0.51169,
+   "auc": 0.62,
+   "mean_pred": 0.2097,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "full/gbm/k100/platt",
+   "brier": 0.166486,
+   "bss": 2928.9,
+   "log_loss": 0.51198,
+   "auc": 0.6173,
+   "mean_pred": 0.2169,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "full/gbm/k100",
+   "brier": 0.166489,
+   "bss": 2926.7,
+   "log_loss": 0.51208,
+   "auc": 0.6173,
+   "mean_pred": 0.2186,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "full/gbm/k300",
+   "brier": 0.16703,
+   "bss": 2611.4,
+   "log_loss": 0.51394,
+   "auc": 0.6134,
+   "mean_pred": 0.2071,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "context/gbm/k100",
+   "brier": 0.16737,
+   "bss": 2413.5,
+   "log_loss": 0.51453,
+   "auc": 0.6078,
+   "mean_pred": 0.2136,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "context/logistic/k100/platt",
+   "brier": 0.167392,
+   "bss": 2400.7,
+   "log_loss": 0.51449,
+   "auc": 0.608,
+   "mean_pred": 0.2127,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "context/logistic/k100",
+   "brier": 0.167551,
+   "bss": 2308.0,
+   "log_loss": 0.51509,
+   "auc": 0.6081,
+   "mean_pred": 0.2068,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "context/gbm/k100/platt",
+   "brier": 0.167563,
+   "bss": 2300.8,
+   "log_loss": 0.51511,
+   "auc": 0.6064,
+   "mean_pred": 0.2095,
+   "mean_true": 0.2198
+  },
+  {
+   "candidate": "constant (리그 이번 시즌 지금까지)",
+   "brier": 0.171528,
+   "bss": -11.2,
+   "log_loss": 0.52676,
+   "auc": 0.503,
+   "mean_pred": 0.2242,
+   "mean_true": 0.2198
+  }
+ ],
+ "choice": {
+  "context": {
+   "candidate": "context/gbm/k100",
+   "vs": "context/logistic/k100/platt",
+   "bss_diff": 17.3,
+   "p_better": 0.664
+  },
+  "full": {
+   "candidate": "full/gbm/k30",
+   "vs": "full/logistic/k100/platt",
+   "bss_diff": 25.8,
+   "p_better": 0.746
+  },
+  "full_vs_context": {
+   "bss_diff": 634.1,
+   "p_better": 1.0
+  }
+ },
+ "conf_2026": {
+  "context": {
+   "brier": 0.166739,
+   "bss": 2909.7,
+   "log_loss": 0.51233,
+   "auc": 0.6179,
+   "mean_pred": 0.223,
+   "mean_true": 0.2202,
+   "recipe": "context/gbm/k100",
+   "reliability": [
+    [
+     0.116,
+     0.105
+    ],
+    [
+     0.151,
+     0.148
+    ],
+    [
+     0.172,
+     0.164
+    ],
+    [
+     0.191,
+     0.189
+    ],
+    [
+     0.209,
+     0.201
+    ],
+    [
+     0.227,
+     0.227
+    ],
+    [
+     0.247,
+     0.246
+    ],
+    [
+     0.27,
+     0.28
+    ],
+    [
+     0.299,
+     0.301
+    ],
+    [
+     0.349,
+     0.342
+    ]
+   ]
+  },
+  "full": {
+   "brier": 0.166031,
+   "bss": 3322.0,
+   "log_loss": 0.51032,
+   "auc": 0.6255,
+   "mean_pred": 0.2231,
+   "mean_true": 0.2202,
+   "recipe": "full/gbm/k30",
+   "reliability": [
+    [
+     0.107,
+     0.103
+    ],
+    [
+     0.145,
+     0.135
+    ],
+    [
+     0.167,
+     0.164
+    ],
+    [
+     0.187,
+     0.182
+    ],
+    [
+     0.207,
+     0.2
+    ],
+    [
+     0.227,
+     0.229
+    ],
+    [
+     0.249,
+     0.251
+    ],
+    [
+     0.274,
+     0.28
+    ],
+    [
+     0.304,
+     0.302
+    ],
+    [
+     0.363,
+     0.356
+    ]
+   ]
+  },
+  "constant": {
+   "brier": 0.171748,
+   "bss": -6.4,
+   "log_loss": 0.52725,
+   "auc": 0.5007,
+   "mean_pred": 0.2177,
+   "mean_true": 0.2202
+  },
+  "full_vs_context": {
+   "bss_diff": 414.1,
+   "p_better": 1.0
+  },
+  "full_vs_constant": {
+   "bss_diff": 3327.3,
+   "p_better": 1.0
+  }
+ }
+}

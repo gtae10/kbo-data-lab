@@ -1,9 +1,9 @@
-"""투구 단위 예측용 데이터와 피처.
+"""투구 단위 예측용 데이터와 피처. 존 안 확률(in_zone, 모든 투구)과 헛스윙 확률(whiff, 스윙한 투구)이 같이 쓴다.
 
 모든 피처는 "그 투구를 던지기 직전에 알 수 있는 것"만 쓴다.
 - 상황: 볼카운트, 아웃, 이닝, 주자, 투수 팀 기준 점수 차, 타자 좌우, 타석 내 투구 순번, 그 경기 투구 수
 - 선수 이력(as-of): 그 경기 날짜 '이전' 경기들만으로 계산한 투수·타자의 누적, 이번 시즌, 최근 경기 비율
-- 리그 흐름: 그 날짜 이전까지의 이번 시즌 리그 평균 (규칙 변화로 리그 전체 비율이 움직이는 것을 따라가는 기준값)
+- 리그 흐름: 그 날짜 이전까지의 이번 시즌 리그 평균 (존 비율은 규칙 변화로 리그 전체 비율이 움직이는 것을 따라가는 기준값)
 
 표본이 적은 선수의 비율은 리그 값 쪽으로 당긴다: (성공 + k * 리그) / (n + k).
 k는 학습 시즌 안에서 고른다 (train_pitch_zone.py).
@@ -18,17 +18,24 @@ SELECT p.game_id, g.game_date, g.season, p.pa_no, p.pitch_no, p.pitcher_id, p.ba
        p.balls, p.strikes, pa.inning, pa.is_bottom, pa.outs_before,
        pa.runner_1b_id IS NOT NULL on1, pa.runner_2b_id IS NOT NULL on2, pa.runner_3b_id IS NOT NULL on3,
        pa.home_score_before, pa.away_score_before,
-       p.plate_x, p.plate_z, p.sz_top, p.sz_bot
+       p.plate_x, p.plate_z, p.sz_top, p.sz_bot, p.result_code
 FROM pitches p
 JOIN plate_appearances pa ON pa.game_id = p.game_id AND pa.pa_no = p.pa_no
 JOIN games g ON g.id = p.game_id
 WHERE g.league = 'KBO' AND g.status = 'FINISHED'
 """
 
-CONTEXT = ["balls", "strikes", "outs_before", "inning", "on1", "on2", "on3", "score_diff_pit", "stand_l",
-           "pitch_no", "game_pitch_no", "league_zone_std"]
-PITCHER = ["p_zone_career", "p_zone_season", "p_zone_prev1", "p_zone_prev3", "p_log_n"]
-BATTER = ["b_zone_career", "b_zone_season", "b_log_n"]
+SWINGS = ("S", "F", "H")   # 헛스윙, 파울, 타격. 번트 시도(V, W)는 뺀다. 인플레이 번트는 H와 구분되지 않아 남는다.
+
+SITUATION = ["balls", "strikes", "outs_before", "inning", "on1", "on2", "on3", "score_diff_pit", "stand_l",
+             "pitch_no", "game_pitch_no"]
+
+
+def features(name):
+    """(상황 + 타자 이력, 투수 이력). name은 add_history에 준 이름 (zone, whiff)."""
+    context = [*SITUATION, f"league_{name}_std", f"b_{name}_career", f"b_{name}_season", "b_log_n"]
+    pitcher = [f"p_{name}_career", f"p_{name}_season", f"p_{name}_prev1", f"p_{name}_prev3", "p_log_n"]
+    return context, pitcher
 
 
 def load(conn):
@@ -41,6 +48,8 @@ def load(conn):
     df["game_date"] = pd.to_datetime(df.game_date)
     df["in_zone"] = ((df.plate_x.abs() <= HALF_PLATE) & (df.plate_z >= df.sz_bot)
                      & (df.plate_z <= df.sz_top)).astype(int)
+    df["swing"] = df.result_code.isin(SWINGS)
+    df["whiff"] = (df.result_code == "S").astype(int)
     return df.sort_values(["game_date", "game_id", "pa_no", "pitch_no"]).reset_index(drop=True)
 
 
@@ -73,9 +82,9 @@ def asof_cumulative(daily, keys):
     return d
 
 
-def league_season_to_date(df):
-    """그 날짜 이전까지의 이번 시즌 리그 존 비율. 시즌 첫날은 지난 시즌 전체 비율 (첫 시즌은 그 시즌 첫날 값)."""
-    daily = daily_rate(df, ["season"])
+def league_season_to_date(df, col="in_zone"):
+    """그 날짜 이전까지의 이번 시즌 리그 비율. 시즌 첫날은 지난 시즌 전체 비율 (첫 시즌은 그 시즌 첫날 값)."""
+    daily = daily_rate(df, ["season"], col)
     d = asof_cumulative(daily, ["season"])
     season_total = daily.groupby("season")[["sum", "count"]].sum()
     prev = (season_total["sum"] / season_total["count"]).shift(1)
@@ -90,26 +99,26 @@ def shrink(x, n, prior, k):
     return (x + k * prior) / (n + k)
 
 
-def add_history(df, k_pitcher=100, k_batter=200):
-    """투수·타자 이력 피처. 모두 그 경기 날짜 이전 경기만으로 계산한다."""
-    league = league_season_to_date(df)
+def add_history(df, k_pitcher=100, k_batter=200, col="in_zone", name="zone"):
+    """투수·타자의 col 비율 이력 피처(이름에 name이 붙는다). 모두 그 경기 날짜 이전 경기만으로 계산한다."""
+    league = league_season_to_date(df, col)
     df = df.merge(league, on=["season", "game_date"], how="left")
-    df["league_zone_std"] = df.league_std
+    df[f"league_{name}_std"] = df.league_std
 
     for who, k, prefix in (("pitcher_id", k_pitcher, "p"), ("batter_id", k_batter, "b")):
-        career = asof_cumulative(daily_rate(df, [who]), [who])[[who, "game_date", "n_before", "x_before"]]
-        season = asof_cumulative(daily_rate(df, [who, "season"]), [who, "season"])[
+        career = asof_cumulative(daily_rate(df, [who], col), [who])[[who, "game_date", "n_before", "x_before"]]
+        season = asof_cumulative(daily_rate(df, [who, "season"], col), [who, "season"])[
             [who, "season", "game_date", "n_before", "x_before"]]
         df = df.merge(career.rename(columns={"n_before": "_cn", "x_before": "_cx"}), on=[who, "game_date"], how="left")
         df = df.merge(season.rename(columns={"n_before": "_sn", "x_before": "_sx"}),
                       on=[who, "season", "game_date"], how="left")
-        df[f"{prefix}_zone_career"] = shrink(df._cx, df._cn, df.league_std, k)
-        df[f"{prefix}_zone_season"] = shrink(df._sx, df._sn, df.league_std, k)
+        df[f"{prefix}_{name}_career"] = shrink(df._cx, df._cn, df.league_std, k)
+        df[f"{prefix}_{name}_season"] = shrink(df._sx, df._sn, df.league_std, k)
         df[f"{prefix}_log_n"] = np.log1p(df._cn)
         df = df.drop(columns=["_cn", "_cx", "_sn", "_sx"])
 
     # 투수의 최근 경기 (직전 1경기, 직전 3경기)
-    games = (df.groupby(["pitcher_id", "game_date", "game_id"])["in_zone"].agg(["sum", "count"])
+    games = (df.groupby(["pitcher_id", "game_date", "game_id"])[col].agg(["sum", "count"])
              .reset_index().sort_values(["pitcher_id", "game_date", "game_id"]))
     g = games.groupby("pitcher_id")
     for w in (1, 3):
@@ -117,10 +126,7 @@ def add_history(df, k_pitcher=100, k_batter=200):
         n = g["count"].transform(lambda v: v.shift(1).rolling(w, min_periods=1).sum())
         games[f"_s{w}"], games[f"_n{w}"] = s.fillna(0), n.fillna(0)
     df = df.merge(games[["pitcher_id", "game_id", "_s1", "_n1", "_s3", "_n3"]], on=["pitcher_id", "game_id"], how="left")
-    df["p_zone_prev1"] = shrink(df._s1, df._n1, df.league_std, k_pitcher)
-    df["p_zone_prev3"] = shrink(df._s3, df._n3, df.league_std, k_pitcher)
+    df[f"p_{name}_prev1"] = shrink(df._s1, df._n1, df.league_std, k_pitcher)
+    df[f"p_{name}_prev3"] = shrink(df._s3, df._n3, df.league_std, k_pitcher)
     return df.drop(columns=["_s1", "_n1", "_s3", "_n3", "league_std"])
 
-
-def build(conn, k_pitcher=100, k_batter=200):
-    return add_history(add_context(load(conn)), k_pitcher, k_batter)

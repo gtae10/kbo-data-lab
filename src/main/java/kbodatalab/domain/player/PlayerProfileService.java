@@ -97,7 +97,8 @@ public class PlayerProfileService {
                 batterGames(personId, target));
         PitcherDetail pitcherDetail = pit == null ? null : new PitcherDetail(pit, pitching,
                 pitcherArsenal(personId, target), pitcherSplits(personId, target), pitcherZones(personId, target),
-                pitcherGames(personId, target), control(personId, target));
+                pitcherGames(personId, target), control(personId, target, "season_pitcher_zone", "pitches"),
+                control(personId, target, "season_pitcher_whiff", "swings"));
         Map<Long, String> teamNames = new LinkedHashMap<>();
         jdbc.query("SELECT id, name FROM teams", rs -> { teamNames.put(rs.getLong(1), rs.getString(2)); });
         return Optional.of(new Profile(personId, name, teamId, teamName, seasons, target, pitcherFirst,
@@ -241,16 +242,17 @@ public class PlayerProfileService {
     }
 
     /**
-     * 제구 지표 (season_pitcher_zone, V11): 같은 상황에서 보통 투수가 넣을 존 비율(모델 기대값) 대비 실제.
-     * 그 시즌을 학습에 쓰지 않은 모델 값이라 2023(첫 시즌)과 300구 미만 시즌은 없다.
+     * 제구(season_pitcher_zone, V11)와 헛스윙 유도(season_pitcher_whiff, V13): 같은 상황에서 보통 투수의 비율(모델 기대값) 대비 실제.
+     * 그 시즌을 학습에 쓰지 않은 모델 값이라 2023(첫 시즌)과 표본이 적은 시즌(300구, 150스윙 미만)은 없다.
+     * table과 count는 위 두 표의 고정된 이름만 받는다 (외부 입력 아님).
      */
-    private Control control(long id, int season) {
+    private Control control(long id, int season, String table, String count) {
         List<ControlSeason> seasons = jdbc.query("""
-                SELECT z.season, z.pitches, z.actual, z.expected,
-                       (SELECT COUNT(*) FROM season_pitcher_zone o
+                SELECT z.season, z.%2$s, z.actual, z.expected,
+                       (SELECT COUNT(*) FROM %1$s o
                         WHERE o.season = z.season AND o.actual - o.expected > z.actual - z.expected) + 1 rnk,
-                       (SELECT COUNT(*) FROM season_pitcher_zone o WHERE o.season = z.season) cnt
-                FROM season_pitcher_zone z WHERE z.pitcher_id = ? ORDER BY z.season""",
+                       (SELECT COUNT(*) FROM %1$s o WHERE o.season = z.season) cnt
+                FROM %1$s z WHERE z.pitcher_id = ? ORDER BY z.season""".formatted(table, count),
                 (rs, i) -> ControlSeason.of(rs.getInt(1), rs.getInt(2), rs.getDouble(3), rs.getDouble(4), rs.getInt(5),
                         rs.getInt(6)), id);
         ControlSeason now = seasons.stream().filter(c -> c.season() == season).findFirst().orElse(null);
@@ -440,7 +442,7 @@ public class PlayerProfileService {
     }
 
     public record PitcherDetail(PitchingSeason season, List<PitchingSeason> career, List<PitchTypeLine> arsenal,
-                                List<Slash> splits, ZoneGrid zones, List<GameLine> games, Control control) {
+                                List<Slash> splits, ZoneGrid zones, List<GameLine> games, Control control, Control whiff) {
     }
 
     public record Control(ControlSeason current, List<ControlSeason> seasons) {
