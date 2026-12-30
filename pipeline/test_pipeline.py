@@ -709,6 +709,13 @@ def test_경기_단위_paired_bootstrap은_더_나은_예측을_가린다():
     assert tpz.scores(y, flat)["bss"] == pytest.approx(0.0, abs=50)   # 평균 근처 상수 = 0 근처
 
 
+def test_저장된_선택은_두_폴드의_투구가_같을_때만_다시_쓴다():
+    d = pd.DataFrame({"season": [2025, 2026], "stand": ["L", "R"], "in_zone": [1, 0]})
+    later = pd.concat([d, pd.DataFrame({"season": [2027], "stand": ["L"], "in_zone": [1]})], ignore_index=True)
+    assert tpz.fingerprint(later) == tpz.fingerprint(d)      # 폴드 밖 새 시즌은 상관없음
+    assert tpz.fingerprint(d.assign(in_zone=[0, 0])) != tpz.fingerprint(d)   # 과거 투구가 고쳐지면 다시 비교
+
+
 # ---- 다음 시즌 예측 (next_season.py) ----
 import next_season as ns
 

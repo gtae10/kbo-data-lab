@@ -13,14 +13,19 @@
 - context: 상황 + 타자 이력 (투수 이력 없음). "이 상황이면 보통 투수는 이만큼 존에 넣는다"는 기대값.
   투수의 (실제 존 비율 - context 기대)를 제구 지표로 저장한다 (season_pitcher_zone, 학습에 안 쓴 시즌만).
 
-    python train_pitch_zone.py            # SELECT 비교 → CONF 1회 → 시즌별 제구 지표 저장
+코드·라이브러리 버전·두 폴드의 투구 데이터가 저장된 모델과 모두 같으면 SELECT와 CONF 결과를 그대로 쓰고
+시즌별 제구 지표만 다시 계산한다. 하나라도 다르면 처음부터 비교한다.
+
+    python train_pitch_zone.py            # (SELECT 비교 → CONF 1회) → 시즌별 제구 지표 저장
 """
+import hashlib
 import json
 import sys
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
@@ -29,7 +34,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.compose import ColumnTransformer
 
 import pitch_features as pf
-from db import HERE, connect, require_tables
+from db import HERE, code_hash, connect, require_tables
 
 SEED = 7
 SELECT = dict(train=(2023, 2024), eval=2025)
@@ -115,12 +120,31 @@ def split(df, fold):
     return df[df.season.isin(fold["train"])], df[df.season == fold["eval"]]
 
 
-def select(conn):
+def fingerprint(base):
+    """SELECT·CONF 결과를 정하는 것 전부: 코드, 라이브러리 버전, 두 폴드가 쓰는 시즌의 투구.
+    그 뒤 시즌은 넣지 않는다 (이력 피처는 그 날짜 이전만 보므로 새 시즌이 앞 시즌 값을 바꾸지 않는다)."""
+    rows = pd.util.hash_pandas_object(base, index=False).to_numpy()[base.season.to_numpy() <= CONF["eval"]]
+    head = [code_hash("train_pitch_zone.py"), np.__version__, pd.__version__, sklearn.__version__]
+    return hashlib.sha256("|".join(head).encode() + rows.tobytes()).hexdigest()
+
+
+def previous_selection(conn, key):
+    """마지막으로 저장한 모델의 지문이 key와 같으면 (비교표, 고른 조합, CONF 성적), 아니면 None."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT params, metrics FROM model_versions WHERE name = 'pitch_zone' "
+                    "ORDER BY created_at DESC, id DESC LIMIT 1")
+        row = cur.fetchone()
+    if not row:
+        return None
+    params, metrics = (json.loads(v) for v in row)
+    if params.get("fingerprint") != key:
+        return None
+    return pd.DataFrame(metrics["select"]), params["choice"], metrics["conf_2026"]
+
+
+def select(frames):
     """SELECT 폴드에서 후보를 비교해 full과 context 각각의 조합을 고른다."""
     results, best = [], {}
-    base = pf.add_context(pf.load(conn))   # DB 읽기와 상황 피처는 k와 무관해서 한 번만
-    frames = {k: pf.add_history(base, k_pitcher=k, k_batter=2 * k) for k in K_GRID}
-    del base
     df = frames[100]
     train, ev = split(df, SELECT)
     y, games = ev.in_zone.to_numpy(), ev.game_id.to_numpy()
@@ -153,7 +177,7 @@ def select(conn):
     # full이 context보다 나은지 (투수 이력이 쓸모 있는지)
     diff, prob = paired_bootstrap(y, preds[best["full"]["candidate"]], preds[best["context"]["candidate"]], games)
     best["full_vs_context"] = {"bss_diff": diff, "p_better": prob}
-    return table, best, frames
+    return table, best
 
 
 def parse(candidate):
@@ -204,9 +228,9 @@ def pitcher_zone(frames, choice):
     return pd.concat(rows, ignore_index=True)
 
 
-def save(conn, select_table, choice, conf, zone):
+def save(conn, select_table, choice, conf, zone, key):
     from predictions import save_model_version, version_of, insert_many
-    params = {"select_fold": SELECT, "conf_fold": CONF, "choice": choice, "k_grid": K_GRID,
+    params = {"fingerprint": key, "select_fold": SELECT, "conf_fold": CONF, "choice": choice, "k_grid": K_GRID,
               "features": {"context": pf.CONTEXT + pf.BATTER, "pitcher": pf.PITCHER},
               "method": "LG Aimers 9기 투구 제구 예측의 검증 방법 참고 (데이터·코드 미사용)"}
     metrics = {"select": select_table.to_dict("records"), "conf_2026": conf}
@@ -229,21 +253,31 @@ def main():
     conn = connect()
     require_tables(conn, "pitches", "plate_appearances", "model_versions", "season_pitcher_zone")
     t = datetime.now()
-    print("1) SELECT: 2023~2024 학습 → 2025 평가", flush=True)
-    table, choice, frames = select(conn)
-    print(json.dumps(choice, ensure_ascii=False, indent=1))
-    print("2) CONF: 2023~2025 학습 → 2026 평가 (한 번만)", flush=True)
-    conf = confirm(frames, choice)
-    print(json.dumps({k: v for k, v in conf.items() if k not in ("context", "full")}, ensure_ascii=False))
-    for g in ("context", "full"):
-        print(f"  {g}: {({k: v for k, v in conf[g].items() if k != 'reliability'})}")
+    base = pf.add_context(pf.load(conn))   # DB 읽기와 상황 피처는 k와 무관해서 한 번만
+    key = fingerprint(base)
+    saved = previous_selection(conn, key)
+    ks = (parse(saved[1]["context"]["candidate"])[2],) if saved else K_GRID
+    frames = {k: pf.add_history(base, k_pitcher=k, k_batter=2 * k) for k in ks}
+    del base
+    if saved:
+        table, choice, conf = saved
+        print("1~2) 코드·라이브러리·2026까지의 투구가 그대로라 저장된 SELECT·CONF 결과를 씀", flush=True)
+    else:
+        print("1) SELECT: 2023~2024 학습 → 2025 평가", flush=True)
+        table, choice = select(frames)
+        print(json.dumps(choice, ensure_ascii=False, indent=1))
+        print("2) CONF: 2023~2025 학습 → 2026 평가 (한 번만)", flush=True)
+        conf = confirm(frames, choice)
+        print(json.dumps({k: v for k, v in conf.items() if k not in ("context", "full")}, ensure_ascii=False))
+        for g in ("context", "full"):
+            print(f"  {g}: {({k: v for k, v in conf[g].items() if k != 'reliability'})}")
     print("3) 시즌별 투수 제구 지표 (학습에 안 쓴 시즌만)", flush=True)
     zone = pitcher_zone(frames, choice)
-    mid = save(conn, table, choice, conf, zone)
+    mid = save(conn, table, choice, conf, zone, key)
     ARTIFACTS.mkdir(exist_ok=True)
     (ARTIFACTS / "pitch_zone_metrics.json").write_text(
         json.dumps({"select": table.to_dict("records"), "choice": choice, "conf_2026": conf}, ensure_ascii=False,
-                   indent=1, default=str), encoding="utf-8")
+                   indent=1, default=str, sort_keys=True), encoding="utf-8")
     print(f"저장: 모델 {mid}, 투수-시즌 {len(zone)}행 ({(datetime.now() - t).total_seconds():.0f}초)")
     return 0
 
