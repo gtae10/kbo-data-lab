@@ -118,9 +118,9 @@ def split(df, fold):
 def select(conn):
     """SELECT 폴드에서 후보를 비교해 full과 context 각각의 조합을 고른다."""
     results, best = [], {}
-    frames = {}
-    for k in K_GRID:
-        frames[k] = pf.build(conn, k_pitcher=k, k_batter=2 * k)
+    base = pf.add_context(pf.load(conn))   # DB 읽기와 상황 피처는 k와 무관해서 한 번만
+    frames = {k: pf.add_history(base, k_pitcher=k, k_batter=2 * k) for k in K_GRID}
+    del base
     df = frames[100]
     train, ev = split(df, SELECT)
     y, games = ev.in_zone.to_numpy(), ev.game_id.to_numpy()
